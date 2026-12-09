@@ -303,6 +303,17 @@ Resources:
                   - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_notification/index/*
                   - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_assistant
                   - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_assistant/index/*
+                  # The portal tables (adr/0007).
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_services
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_services/index/*
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_laboratory
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_laboratory/index/*
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_archive
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_archive/index/*
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_news
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_news/index/*
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_alumni
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}ccs_alumni/index/*
         # The audit table is append-only: the API can add and read entries but never change or delete one.
         - PolicyName: audit-table
           PolicyDocument:
@@ -367,6 +378,27 @@ Resources:
       FunctionName: !Ref Function
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
+
+  # The daily scheduled job (adr/0007): every day at 07:00 Philippine time (23:00 UTC) the rule invokes the API Lambda with
+  # this event. The backend runs its daily tasks (laboratory due-date and overdue reminders) instead of an HTTP request.
+  DailyJobRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: !Sub Daily ACCS job for ${AWS::StackName} (laboratory reminders)
+      ScheduleExpression: cron(0 23 * * ? *)
+      State: ENABLED
+      Targets:
+        - Id: api-daily-job
+          Arn: !GetAtt Function.Arn
+          Input: '{"source":"accs.scheduler","task":"daily"}'
+
+  DailyJobPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Function
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt DailyJobRule.Arn
 
 Outputs:
   Url:
